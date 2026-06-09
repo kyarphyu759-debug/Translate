@@ -222,7 +222,7 @@ textarea:focus {
     </footer>
   </div>
 
-  <script>
+  <script >
 const sourceText = document.getElementById('source-text');
 const translatedText = document.getElementById('translated-text');
 const swapBtn = document.getElementById('swap-btn');
@@ -256,26 +256,19 @@ const translationLanguageCodes = {
 };
 
 const translateViaApi = async (text) => {
-  const googleSource = translationDirection === 'MM-CN' ? 'my' : 'zh-CN';
-  const googleTarget = translationDirection === 'MM-CN' ? 'zh-CN' : 'my';
-  const googleUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${googleSource}&tl=${googleTarget}&dt=t&q=${encodeURIComponent(text)}`;
-
-  try {
-    const response = await fetch(googleUrl);
-    if (response.ok) {
-      const data = await response.json();
-      if (Array.isArray(data) && data[0] && data[0][0] && data[0][0][0]) {
-        return data[0].map((item) => item[0]).join('') || text;
-      }
-    }
-  } catch (error) {
-    // ignore and try the next fallback
-  }
-
   const codes = translationLanguageCodes[translationDirection];
+  const libreUrl = 'https://libretranslate.de/translate';
+  const proxyServices = [
+    'https://api.allorigins.win/raw?url=',
+    'https://thingproxy.freeboard.io/fetch/',
+    'https://corsproxy.io/?',
+    'https://api.codetabs.com/v1/proxy?quest=',
+  ];
+
   try {
-    const response = await fetch('https://libretranslate.de/translate', {
+    const response = await fetch(libreUrl, {
       method: 'POST',
+      mode: 'cors',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         q: text,
@@ -289,7 +282,23 @@ const translateViaApi = async (text) => {
       return data.translatedText || text;
     }
   } catch (error) {
-    // ignore and return original text if both services fail
+    // ignore and try proxy fallback
+  }
+
+  const googleTarget = translationDirection === 'MM-CN' ? 'zh' : 'my';
+  const googleUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${googleTarget}&dt=t&q=${encodeURIComponent(text)}`;
+
+  for (const proxyPrefix of proxyServices) {
+    try {
+      const response = await fetch(proxyPrefix + encodeURIComponent(googleUrl));
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (Array.isArray(data) && data[0]) {
+        return data[0].map((item) => item[0]).join('') || text;
+      }
+    } catch (error) {
+      continue;
+    }
   }
 
   return text;
@@ -422,6 +431,7 @@ ttsBtn.addEventListener('click', () => {
 
 updateLabels();
 setupSpeechRecognition();
+
 </script>
 </body>
 </html>
