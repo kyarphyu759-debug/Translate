@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="apple-touch-icon" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
   <link rel="icon" type="image/png" href="logo.png" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -28,6 +28,16 @@
       --radius-sm: 6px;
     }
 
+    [data-theme="light"] {
+      --bg-gradient: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+      --card-bg: rgba(255, 255, 255, 0.95);
+      --card-border: rgba(0, 0, 0, 0.12);
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --input-bg: #f8fafc;
+      --nav-bg: rgba(255, 255, 255, 0.85);
+    }
+
     * { box-sizing: border-box; }
 
     body {
@@ -39,6 +49,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
+      transition: background 0.3s, color 0.3s;
     }
 
     .app-shell { width: 100%; max-width: 1100px; padding: 0 10px 20px; }
@@ -49,7 +60,10 @@
       backdrop-filter: blur(12px); border-bottom: 1px solid var(--card-border);
     }
 
-    .brand { font-weight: 700; font-size: 1rem; color: var(--text-main); }
+    .brand { font-weight: 700; font-size: 1rem; color: var(--text-main); display: flex; align-items: center; gap: 8px; }
+    .brand img { width: 24px; height: 24px; border-radius: 50%; }
+
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
 
     .lang-selector {
       background: var(--card-bg); border: 1px solid var(--card-border);
@@ -96,19 +110,72 @@
     .btn-primary { background: var(--primary-gradient); color: white; border: none; }
     .btn-active { background: #ef4444; color: white; border: none; }
 
-    .swap-btn {
-      align-self: center; justify-self: center; width: 36px; height: 36px; border-radius: 50%;
-      background: var(--primary-gradient); color: white; border: none; font-size: 1.1rem; cursor: pointer;
+    /* Settings Drawer & Modal (Positioned to the LEFT side) */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px);
+      z-index: 99; opacity: 0; pointer-events: none; transition: opacity 0.3s;
     }
+    .modal-overlay.active { opacity: 1; pointer-events: auto; }
+
+    .settings-drawer {
+      position: fixed; top: 0; left: -320px; width: 300px; height: 100%;
+      background: var(--card-bg); border-right: 1px solid var(--card-border);
+      z-index: 100; padding: 20px; display: flex; flex-direction: column;
+      transition: left 0.3s ease; box-shadow: 5px 0 15px rgba(0,0,0,0.3);
+    }
+    .settings-drawer.active { left: 0; }
+
+    .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .drawer-header h3 { margin: 0; font-size: 1.1rem; }
+
+    .setting-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+
+    .history-list { flex-grow: 1; overflow-y: auto; margin-top: 10px; }
+    .history-item {
+      background: var(--input-bg); border: 1px solid var(--card-border);
+      padding: 8px 10px; border-radius: var(--radius-sm); margin-bottom: 8px;
+      font-size: 0.8rem; display: flex; justify-content: space-between; align-items: center;
+    }
+    .history-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
   </style>
 </head>
 <body>
 
+  <!-- Modal Overlay -->
+  <div class="modal-overlay" id="modal-overlay"></div>
+
+  <!-- Settings Drawer (Left Side) -->
+  <aside class="settings-drawer" id="settings-drawer">
+    <div class="drawer-header">
+      <h3>⚙️ Settings</h3>
+      <button class="btn" id="close-settings-btn">✕</button>
+    </div>
+
+    <div class="setting-item">
+      <span>Dark Mode</span>
+      <input type="checkbox" id="dark-mode-toggle" checked />
+    </div>
+
+    <hr style="border:0; border-top:1px solid var(--card-border); margin: 10px 0 15px 0;" />
+
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h4 style="margin:0;">📜 History</h4>
+      <button class="btn" id="clear-all-history-btn" style="font-size:0.7rem; padding:4px 8px;">Clear All</button>
+    </div>
+
+    <div class="history-list" id="history-list"></div>
+  </aside>
+
+  <!-- Navbar -->
   <nav class="navbar">
+    <button class="btn" id="open-settings-btn">⚙️ Settings</button>
+    <div class="nav-actions">
       <select class="lang-selector" id="mode-select">
-      <option value="MM-CN">Myanmar ↔ Chinese</option>
-      <option value="EN-CN">English ↔ Chinese</option>
-    </select>
+        <option value="MM-CN">Myanmar ↔ Chinese</option>
+        <option value="EN-CN">English ↔ Chinese</option>
+      </select>
+    </div>
   </nav>
 
   <div class="app-shell">
@@ -158,8 +225,77 @@
     const modeSelect = document.getElementById('mode-select');
     const status = document.getElementById('status');
 
+    // Drawer Elements
+    const openSettingsBtn = document.getElementById('open-settings-btn');
+    const closeSettingsBtn = document.getElementById('close-settings-btn');
+    const settingsDrawer = document.getElementById('settings-drawer');
+    const modalOverlay = document.getElementById('modal-overlay');
+    const darkModeToggle = document.getElementById('dark-mode-toggle');
+    const historyList = document.getElementById('history-list');
+    const clearAllHistoryBtn = document.getElementById('clear-all-history-btn');
+
     let recognition = null;
     let isListening = false;
+
+    // --- Drawer Toggle ---
+    const toggleDrawer = (open) => {
+      if (open) {
+        settingsDrawer.classList.add('active');
+        modalOverlay.classList.add('active');
+      } else {
+        settingsDrawer.classList.remove('active');
+        modalOverlay.classList.remove('active');
+      }
+    };
+
+    openSettingsBtn.addEventListener('click', () => toggleDrawer(true));
+    closeSettingsBtn.addEventListener('click', () => toggleDrawer(false));
+    modalOverlay.addEventListener('click', () => toggleDrawer(false));
+
+    darkModeToggle.addEventListener('change', (e) => {
+      if (!e.target.checked) {
+        document.body.setAttribute('data-theme', 'light');
+      } else {
+        document.body.removeAttribute('data-theme');
+      }
+    });
+
+    // --- History Storage ---
+    const getHistory = () => JSON.parse(localStorage.getItem('trans_history') || '[]');
+
+    const saveHistory = (source, target) => {
+      if (!source.trim() || !target.trim()) return;
+      let history = getHistory();
+      history.unshift({ id: Date.now(), source, target });
+      if (history.length > 20) history = history.slice(0, 20);
+      localStorage.setItem('trans_history', JSON.stringify(history));
+      renderHistory();
+    };
+
+    const renderHistory = () => {
+      const history = getHistory();
+      if (history.length === 0) {
+        historyList.innerHTML = '<div style="font-size:0.75rem; color:var(--text-muted); text-align:center; margin-top:20px;">No history yet.</div>';
+        return;
+      }
+      historyList.innerHTML = history.map(item => `
+        <div class="history-item">
+          <span><strong>${item.source}</strong> ➔ ${item.target}</span>
+          <button style="border:none; background:none; cursor:pointer;" onclick="deleteHistory(${item.id})">🗑️</button>
+        </div>
+      `).join('');
+    };
+
+    window.deleteHistory = (id) => {
+      let history = getHistory().filter(item => item.id !== id);
+      localStorage.setItem('trans_history', JSON.stringify(history));
+      renderHistory();
+    };
+
+    clearAllHistoryBtn.addEventListener('click', () => {
+      localStorage.removeItem('trans_history');
+      renderHistory();
+    });
 
     // Get Selected Languages
     function getLangs() {
@@ -183,8 +319,10 @@
         const res = await fetch(url);
         const data = await res.json();
         if (data && data[0]) {
-          translatedText.value = data[0].map(item => item[0]).join('');
+          const result = data[0].map(item => item[0]).join('');
+          translatedText.value = result;
           status.textContent = 'Done';
+          saveHistory(text, result);
         }
       } catch (e) {
         status.textContent = 'Error';
@@ -192,8 +330,7 @@
     }
 
     translateBtn.addEventListener('click', doTranslate);
-    
-    // Auto translate on typing
+
     let typingTimer;
     sourceText.addEventListener('input', () => {
       clearTimeout(typingTimer);
@@ -214,7 +351,7 @@
       }
     });
 
-    // --- 🔊 SPEAK (SPEAKING FUNCTION - TOTALLY FIXED) ---
+    // --- 🔊 SPEAK ---
     ttsBtn.addEventListener('click', () => {
       const text = translatedText.value.trim();
       if (!text) return;
@@ -222,14 +359,12 @@
       const langs = getLangs();
       status.textContent = 'Playing audio...';
 
-      // HTML5 Audio Direct Playback (Works on ALL Mobile Browsers)
       const audioUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text)}&tl=${langs.speechTgt}&client=tw-ob`;
       const audio = new Audio(audioUrl);
 
       audio.play().then(() => {
         status.textContent = 'Playing';
       }).catch(err => {
-        // Fallback for WebSpeech API if Audio Element is Blocked
         if ('speechSynthesis' in window) {
           window.speechSynthesis.cancel();
           const msg = new SpeechSynthesisUtterance(text);
@@ -241,7 +376,7 @@
       });
     });
 
-    // --- 🎙️ LISTEN (VOICE RECOGNITION FUNCTION) ---
+    // --- 🎙️ LISTEN ---
     micBtn.addEventListener('click', () => {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -275,8 +410,7 @@
           doTranslate();
         };
 
-        recognition.onerror = (event) => {
-          console.error(event.error);
+        recognition.onerror = () => {
           status.textContent = 'Mic Error';
         };
 
@@ -302,6 +436,8 @@
       document.getElementById('app-title').textContent = isMM ? 'Myanmar ↔ Chinese' : 'English ↔ Chinese';
       if (sourceText.value) doTranslate();
     });
+
+    renderHistory();
   </script>
 </body>
 </html>
